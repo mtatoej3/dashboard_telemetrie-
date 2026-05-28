@@ -1,0 +1,118 @@
+graph TD
+    A[1. Setup Ambiente Virtuale & Dipendenze] V --> B[2. Ripristino DB PostgreSQL da Dump] V
+    B --> C[3. Configurazione Connessione DB nel Backend] V
+    C --> D[4. Scrittura dei Modelli ORM SQLAlchemy] V
+    D --> E[5. Creazione degli Schemi Pydantic] V
+    E --> F[6. Sviluppo degli Endpoint API FastAPI] V
+    F --> G[7. Integrazione con il Frontend React] V
+    G --> H[8. Sviluppo del Frontend React] V
+    H --> I[9. Implementazione Grafici Reattivi e Mappe di Calore] V   
+    I --> J[10. Implementazione Dashboard di Monitoraggio] V
+
+
+
+
+
+
+
+### file parquet mancante 
+ Come vengono rilevati i file mancanti? (file parquet vs righe) file parquet mancante 
+Il sistema gestisce la mancanza di dati in due modi distinti:
+
+A. Mancanza Esplicita (Record con stato MANCANTE nel DB)
+Si verifica quando nel database (telemetry_data_sender) esiste una riga per quel timestamp, ma ha parquet_filename = NULL e rows_count = 0.
+
+Nel Backend (telemetry_repo.py, righe 93-98): La query assegna esplicitamente lo stato 'MANCANTE':
+python
+condition_case = case(
+    (and_(TelemetryDataSender.parquet_filename.is_not(None), TelemetryDataSender.rows_count > 0), 'OK'),
+    (and_(TelemetryDataSender.parquet_filename.is_not(None), TelemetryDataSender.rows_count == 0), 'VUOTO'),
+    (and_(TelemetryDataSender.parquet_filename.is_(None), TelemetryDataSender.rows_count == 0), 'MANCANTE'),
+    else_='SCONOSCIUTO'
+).label("condition")
+Nel Frontend (prot1.jsx, riga 132): Questo tipo di mancanza viene mappato con type = 'red' e colorato in rosso acceso (#FF1744) sulla Heatmap.
+B. Mancanza Implicita "Per Differenza" (Assenza totale di record / GAP)
+Si verifica esattamente nel caso da te descritto: la macchina scrive il file 1 (es. alle 10:00), per il file 2 (alle 10:02) non scrive nulla nel database (nessuna riga inserita), e poi riprende scrivendo il file 3 (alle 10:04).
+
+1. Nella Heatmap del Frontend (prot1.jsx)
+Sì, viene rilevato per differenza ed evidenziato, grazie a come è strutturata l'inizializzazione della griglia temporale:
+
+Prima di ricevere i dati dal server, il frontend inizializza una griglia completa a risoluzione 2 minuti per le 24 ore (720 celle totali). Tutte le celle partono con questo stato predefinito (righe 107-114):
+javascript
+cells: Array.from({ length: 30 }, () => ({
+    type: 'empty',
+    rows: 0,
+    filename: 'Nessun dato',
+    condition: 'GAP'
+}))
+Successivamente, il frontend cicla sui record inviati dal backend e sovrascrive le celle corrispondenti (es. impostandole a verde se OK).
+Poiché il record delle 10:02 non esiste nel database, il backend non lo invierà mai. Quella cella non viene sovrascritta e rimane nello stato iniziale di GAP (type: 'empty'), venendo colorata in grigio chiaro (#e2e8f0) nella griglia.
+NOTE
+
+C'è una piccola discrepanza visiva nella legenda del frontend: la legenda indica che il colore del "Gap" dovrebbe essere #A32D2D (rosso scuro), ma nel codice della griglia le celle vuote (type: 'empty') vengono effettivamente colorate con #e2e8f0 (grigio).
+
+2. Nel calcolo dell'Health Score (telemetry_api.py)
+Sì, viene calcolato matematicamente per differenza all'interno dell'API che assegna il punteggio di salute della macchina (righe 284-314):
+
+Il backend calcola il numero teorico di chunk attesi (es. per 24 ore sono attesi 720 chunk):
+python
+total_minutes = days * 1440
+expected_chunks = total_minutes // 2 # 720 chunk attesi in 24h
+Recupera i chunk presenti sul database (len(chunks)) e calcola i chunk mancanti per differenza:
+python
+missing_chunks = max(0, expected_chunks - len(chunks))
+Successivamente sommati ai chunk rossi per determinare il downtime e ridurre la disponibilità del macchinario:
+python
+red_chunks = empty_chunks + mancante_chunks + missing_chunks
+downtime_minutes = red_chunks * 2
+Riepilogo dei Risultati
+Il programma ha già al suo interno un controllo per differenza sui file mancanti (Gap):
+
+Visivamente: La griglia a risoluzione fissa di 2 minuti lascia la cella vuota (colore grigio con tooltip "Nessun dato / GAP") perché nessun record per quel timestamp arriva dal database.
+Logicamente (Health Score): L'algoritmo calcola esattamente la differenza tra i record attesi nel tempo e quelli effettivamente scritti nel DB (expected_chunks - len(chunks)), penalizzando la disponibilità ed il punteggio finale della macchina se mancano all'appello.
+
+
+
+
+### cose da fare per il 27/05 TODO Lista di cose da sistemare 
+🔴 Categoria: Severità ALTA (Bug e Funzionalità Incomplete)
+1. Storico Connessioni Fittizio (Mocking Silenzioso)
+    Cosa c'è di sbagliato: Il componente ConnectionCard nel frontend (prot1.jsx) e la funzione genTimeline utilizzano dati completamente inventati (mockati con formule matematiche casuali mid % 100 basate sull'ID della macchina).
+    Perché è un problema: Sebbene l'interfaccia risponda visivamente al cambio di macchina, i dati mostrati nella tabella delle disconnessioni e nella barra temporale sono falsi. Un valutatore attento che inserisce dei dati reali nel DB o che ispeziona le chiamate di rete noterà immediatamente che non c'è nessuna chiamata API per le connessioni, inficiando la credibilità del lavoro.
+    Cosa manca: Manca un endpoint nel backend /api/v1/telemetry/connection-history che interroghi la tabella edge_client_status per estrarre le disconnessioni reali.
+2. Leaking di Dettagli Interni in caso di Errore (Security Risk)
+    Cosa c'è di sbagliato: In tutti gli endpoint del controller (telemetry_api.py), la gestione degli errori è implementata così:
+    python
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    Perché è un problema: Restituire str(e) direttamente al client in caso di errore 500 è una grave vulnerabilità di sicurezza. Se il database va offline o se c'è un errore di sintassi SQL, l'API risponderà esponendo al frontend l'intero stack trace, i nomi delle tabelle, le query interne o addirittura le credenziali di connessione.
+    Cosa fare invece: Gli errori di sistema vanno loggati sul server (es. usando il modulo logging di Python) e al client va restituito un errore generico e pulito (es. "detail": "Internal server error").
+
+
+🟡 Categoria: Severità Media (Architettura e Robustezza)
+3. Mancanza di Validazione Esistenza Risorse (API Incomplete)
+    Cosa c'è di sbagliato: Gli endpoint delle statistiche e dell'Health Score accettano qualsiasi id_machine come parametro senza prima verificare se quella macchina esiste effettivamente nel database.
+    Perché è un problema: Se un utente (o un client malizioso) richiede /api/v1/telemetry/health-score?id_machine=999999, il server risponderà con un HTTP 200 OK restituendo valori azzerati o di default, invece di lanciare un corretto errore 404 Not Found. Questo viola i principi delle API RESTful.
+4. Il Frontend è un "Monolito" Difficile da Mantenere (prot1.jsx)
+    Cosa c'è di sbagliato: Il file prot1.jsx è un unico file gigantesco di oltre 730 righe che contiene:
+    Logiche di chiamata API (i servizi Axios/fetch).
+    Funzioni mock di generazione dati (genTimeline).
+    5 sottocomponenti React complessi (KpiCard, ParquetHeatmap, TelemetryCard, ConnectionCard, SelectField).
+    Lo stato globale dell'applicazione.
+    Perché è un problema: Questo approccio contrasta fortemente con la filosofia a componenti di React. Rende il codice estremamente difficile da leggere, manutenere, testare e scalare. Se due sviluppatori dovessero lavorare contemporaneamente sulla Heatmap e sui Grafici PC, avrebbero continui conflitti di merge su Git.
+    Cosa fare invece: Spezzare il file spostando i componenti in una cartella /components e le funzioni di utilità in file separati.
+5. Gestione Naive delle Date e dei Timezone
+    Cosa c'è di sbagliato: Nel backend, le date in ingresso vengono convertite in oggetti datetime "naive" (senza indicazione del fuso orario) e forzate alla mezzanotte del server:
+            python
+        base_date = datetime.strptime(target_date, "%Y-%m-%d").replace(hour=0, minute=0, second=0, microsecond=0)
+        Perché è un problema: Se il database salva i timestamp in UTC (come specificato nei modelli DateTime(timezone=False)) ma il server FastAPI gira su una macchina con fuso orario locale (es. Rome/Europe), si verificheranno discrepanze e disallineamenti di ore nella visualizzazione dei dati della Heatmap e dell'Health Score, specialmente a ridosso della mezzanotte.
+
+
+
+🔵 Categoria: Severità BASSA (Qualità del Codice e DevOps)
+6. Assenza Totale di Test Automatici
+    Cosa c'è di sbagliato: Nel progetto non è presente alcuna cartella di test (tests/) né configurazioni per framework di testing (come pytest per il backend o Jest/Vitest per il frontend).
+    Perché è un problema: Un progetto accademico o di tirocinio senza unit test manca di una parte fondamentale dell'ingegneria del software. Non c'è modo di garantire che una modifica futura alla repository SQLAlchemy non rompa i calcoli dell'Health Score.
+7. Assenza di Cascade Delete nei Modelli ORM (telemetry.py)
+    Cosa c'è di sbagliato: Le relazioni tra Machine e le tabelle delle telemetrie non definiscono comportamenti di cancellazione in cascata.
+    Perché è un problema: Se nel database provi a cancellare una riga dalla tabella Machine, PostgreSQL bloccherà l'operazione lanciando un errore di violazione di vincolo di chiave esterna (Foreign Key Constraint Violation) a causa dei record orfani presenti in telemetry_pc_stats o telemetry_data_sender

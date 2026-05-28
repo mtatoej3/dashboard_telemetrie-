@@ -1,0 +1,67 @@
+# Ambiente Virtuale Python
+.venv/
+venv/
+ENV/
+env/
+
+# Configurazione Ambiente (Sensibile)
+.env
+.env.local
+
+# Cache di Python
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# IDE e Editor
+.idea/
+.vscode/*.log
+.vscode/*.history
+# Conserviamo settings.json ma ignoriamo le configurazioni utente temporanee se necessario
+# .vscode/settings.json # (In questo caso lo teniamo tracciato per le associazioni di file del team)
+
+# Progetti e cartelle di lavoro che non servono in Git
+tabelladimarcia/
+Tirocinio-Dashboard-Rebuild/
+
+# Ambiente Virtuale Python
+.venv/
+venv/
+ENV/
+env/
+
+# Configurazione Ambiente (Sensibile)
+.env
+.env.local
+
+# Cache di Python
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# IDE e Editor
+.idea/
+.vscode/*.log
+.vscode/*.history
+
+# Build e dipendenze frontend
+node_modules/
+dist/
+build/
+
+# File temporanei e di sistema
+.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Database locali o log temporanei
+schema.sql.bak
+*.log
+
