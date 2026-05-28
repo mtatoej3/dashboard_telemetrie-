@@ -1,2 +1,6 @@
+# Questo file dice a Pyrefly quale interprete Python usare
+# e dove trovare i pacchetti installati nel virtual environment.
+# È stato creato per forzare il corretto import delle funzioni
 python-interpreter-path = ".venv/Scripts/python.exe"
 site-package-path = [".venv/Lib/site-packages"]
+

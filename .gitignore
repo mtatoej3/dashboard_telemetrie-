@@ -24,7 +24,7 @@ env/
 # .vscode/settings.json # (In questo caso lo teniamo tracciato per le associazioni di file del team)
 
 # Progetti e cartelle di lavoro che non servono in Git
-tabelladimarcia/
+tabelladimarcia.txt/
 Tirocinio-Dashboard-Rebuild/
 
 # Ambiente Virtuale Python
