@@ -156,6 +156,13 @@ def append_connection_status(db, machine_id, now_utc):
         return latest_status.value
 
     next_state = latest_status.value if random.random() > 0.25 else not latest_status.value
+
+    # Scriviamo una nuova riga solo quando lo stato cambia davvero (log di transizione).
+    # Così una disconnessione continua resta un unico evento e non viene spezzata in più
+    # campioni adiacenti da 2 minuti che la card mostrerebbe come disconnessioni separate.
+    if next_state == latest_status.value:
+        return next_state
+
     status = EdgeClientStatus(
         id_machine=machine_id,
         value=next_state,

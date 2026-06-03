@@ -13,7 +13,7 @@ class TelemetryRepository:
         machine_id: int, 
         start: datetime, 
         end: datetime, 
-        columns: List[str] # <--- Qui passi i campi che vuoi! Es: ["cpu_percent", "disk_usage_percent"]
+        columns: List[str] #  Qui passo i campi che vogliamo Es: ["cpu_percent", "disk_usage_percent"]
     ) -> List[Dict[str, Any]]:
         """
         Estrae solo gli attributi selezionati delle PC Stats per ottimizzare il carico.
@@ -343,7 +343,7 @@ class TelemetryRepository:
         Recupera l'ultimo dato utile di telemetria hardware (CPU e RAM) registrato
         subito prima di un determinato istante temporale (es. un crash o disconnessione).
         """
-        # Query speculare allo stile selettivo: estraiamo solo cpu e ram
+        # estraiamo solo cpu e ram
         query = (
             select(
                 TelemetryPcStats.cpu_percent,

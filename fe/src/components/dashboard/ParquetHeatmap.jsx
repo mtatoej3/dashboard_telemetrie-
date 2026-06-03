@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { heatmapService } from '../../services/heatmap_service'
 
-export function ParquetHeatmap({ mid, selectedDate, refreshTrigger }) {
+export function ParquetHeatmap({ mid, selectedDate, refreshTrigger, timezone = 'UTC' }) {
     const [rows, setRows] = useState([])
     const [loading, setLoading] = useState(false)
     const cellColor = { green: '#00E676', yellow: '#FFD600', red: '#FF1744', empty: '#e2e8f0' }
@@ -40,8 +40,8 @@ export function ParquetHeatmap({ mid, selectedDate, refreshTrigger }) {
 
                     const tstr = chunk.time_bucket.endsWith('Z') ? chunk.time_bucket : chunk.time_bucket + 'Z'
                     const d = new Date(tstr)
-                    const h = d.getUTCHours()
-                    const m = d.getUTCMinutes()
+                    const h = timezone === 'UTC' ? d.getUTCHours() : d.getHours()
+                    const m = timezone === 'UTC' ? d.getUTCMinutes() : d.getMinutes()
                     const c = Math.floor(m / 2)
 
                     if (h >= 0 && h < 24 && c >= 0 && c < 30) {
@@ -71,7 +71,7 @@ export function ParquetHeatmap({ mid, selectedDate, refreshTrigger }) {
                 setRows(errorGrid)
             })
             .finally(() => setLoading(false))
-    }, [mid, selectedDate, refreshTrigger])
+    }, [mid, selectedDate, refreshTrigger, timezone])
 
     const handleMouseMove = (e) => {
         setMousePos({ x: e.clientX, y: e.clientY })
@@ -104,7 +104,9 @@ export function ParquetHeatmap({ mid, selectedDate, refreshTrigger }) {
 
             <div className="flex-1 flex flex-col min-h-0">
                 <div className="text-sm font-medium mb-0.5 shrink-0">Heatmap invio parquet</div>
-                <div className="text-xs text-slate-400 mb-3 shrink-0">Risoluzione ogni 2 min — 24 ore</div>
+                <div className="text-xs text-slate-400 mb-3 shrink-0">
+                    Risoluzione ogni 2 min — 24 ore · <span className="font-mono">{timezone === 'UTC' ? 'UTC' : 'ora locale'}</span>
+                </div>
                 <div className="overflow-x-auto overflow-y-auto hide-scrollbar flex-1 min-h-0">
                     <div className="flex flex-col gap-1 p-1" style={{ minWidth: 500 }}>
                         {rows.map((row, ri) => (

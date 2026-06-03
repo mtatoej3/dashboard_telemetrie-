@@ -1,9 +1,12 @@
+import logging
+
 from backend.repository.telemetry_repo import TelemetryRepository
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 from fastapi import HTTPException, status
-from sqlalchemy.orm import Session
-from backend.repository.telemetry_repo import TelemetryRepository
+
+logger = logging.getLogger(__name__)
+
 def get_machine_connection_timeline_service(
     db: Session,
     machine_id: int,
@@ -28,25 +31,34 @@ def get_machine_connection_timeline_service(
         return {
             "status": status,
             "pct": pct,
-            "start": start.strftime("%H:%M"),
-            "end": end.strftime("%H:%M"),
+            "start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "end": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "dur": dur,
             "cpuPre": cpu_pre,
             "ramPre": ram_pre
         }
 
-    segs = []
-    disconn = []
+    # 1. Costruzione degli intervalli grezzi: ogni log copre il tempo fino al log
+    #    successivo (l'ultimo fino a end_date). I dati di edge_client_status sono
+    #    campioni periodici, quindi possono esserci più righe consecutive con lo
+    #    stesso stato.
+    raw_intervals = []
 
+    # Segmento iniziale: dall'inizio del range fino al primo log conosciuto,
+    # usando l'ultimo stato disponibile prima della finestra.
     if logs[0]["timestamp_utc"] > start_date:
         previous_state = TelemetryRepository.get_latest_connection_status_before(
             db, machine_id, start_date
         )
         if previous_state is not None:
-            previous_status = "online" if previous_state["online"] else "offline"
-            segs.append(build_segment(start_date, logs[0]["timestamp_utc"], previous_status))
+            leading_status = "online" if previous_state["online"] else "offline"
         else:
-            segs.append(build_segment(start_date, logs[0]["timestamp_utc"], "online"))
+            leading_status = "online"
+        raw_intervals.append({
+            "status": leading_status,
+            "start": start_date,
+            "end": logs[0]["timestamp_utc"],
+        })
 
     for i, current_log in enumerate(logs):
         current_time = current_log["timestamp_utc"]
@@ -56,7 +68,28 @@ def get_machine_connection_timeline_service(
         if next_time <= current_time:
             continue
 
-        duration_seconds = (next_time - current_time).total_seconds()
+        raw_intervals.append({
+            "status": current_status,
+            "start": current_time,
+            "end": next_time,
+        })
+
+    # 2. Coalescing: unisce intervalli consecutivi con lo stesso stato. Una
+    #    disconnessione continua resta così un unico evento (es. due campioni
+    #    offline adiacenti da 2 min diventano una sola disconnessione da 4 min)
+    #    finché non compare un evento "online".
+    merged_intervals = []
+    for iv in raw_intervals:
+        if merged_intervals and merged_intervals[-1]["status"] == iv["status"]:
+            merged_intervals[-1]["end"] = iv["end"]
+        else:
+            merged_intervals.append(dict(iv))
+
+    # 3. Emissione dei segmenti della timeline e della lista disconnessioni.
+    segs = []
+    disconn = []
+    for iv in merged_intervals:
+        duration_seconds = (iv["end"] - iv["start"]).total_seconds()
         duration_str = (
             f"{int(duration_seconds // 60)} min"
             if duration_seconds >= 60
@@ -65,12 +98,12 @@ def get_machine_connection_timeline_service(
 
         cpu_pre = None
         ram_pre = None
-        if current_status == "offline":
-            metrics = TelemetryRepository.get_metrics_immediately_before(db, machine_id, current_time)
+        if iv["status"] == "offline":
+            metrics = TelemetryRepository.get_metrics_immediately_before(db, machine_id, iv["start"])
             cpu_pre = metrics["cpu"]
             ram_pre = metrics["ram"]
             disconn.append({
-                "start": current_time.strftime("%d/%m %H:%M"),
+                "start": iv["start"].strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "dur": duration_str,
                 "cpu": cpu_pre,
                 "ram": ram_pre
@@ -78,12 +111,12 @@ def get_machine_connection_timeline_service(
 
         segs.append(
             build_segment(
-                current_time,
-                next_time,
-                current_status,
+                iv["start"],
+                iv["end"],
+                iv["status"],
                 cpu_pre,
                 ram_pre,
-                duration_str if current_status == "offline" else None,
+                duration_str if iv["status"] == "offline" else None,
             )
         )
 
@@ -142,7 +175,8 @@ def get_heatmap_service(db: Session, machine_id: int, target_date: str):
             db=db, machine_id=machine_id, target_date=parsed_date
         )
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        logger.error("Errore in get_heatmap_service: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error")
 
 
 def get_pc_stats_summary_service(db: Session, machine_id: int, target_date: str, range_type: str):
@@ -201,13 +235,8 @@ def get_pc_stats_summary_service(db: Session, machine_id: int, target_date: str,
             "disk_series": disk_series
         }
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
-
-
-# Manteniamo o integriamo la funzione preesistente per la timeline delle connessioni
-def get_machine_connection_timeline_service(db: Session, machine_id: int, start_date: datetime, end_date: datetime, range_type: str):
-    # Nota: Assumiamo che questa funzione sia già implementata e gestisca il ritorno corretto del dizionario/DTO
-    pass 
+        logger.error("Errore in get_pc_stats_summary_service: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error")
 
 
 def get_connection_history_service(db: Session, machine_id: int, target_date: str, range_type: str):
@@ -221,7 +250,8 @@ def get_connection_history_service(db: Session, machine_id: int, target_date: st
             range_type=range_type
         )
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        logger.error("Errore in get_connection_history_service: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error")
 
 
 def get_ignition_stats_service(db: Session, machine_id: int, target_date: str, range_type: str):
@@ -245,7 +275,7 @@ def get_ignition_stats_service(db: Session, machine_id: int, target_date: str, r
 
             for i in range(24):
                 bucket_time = start_date.replace(hour=i)
-                timestamps.append(bucket_time.strftime("%Y-%m-%d %H:%M:%S"))
+                timestamps.append(bucket_time.strftime("%Y-%m-%dT%H:%M:%SZ"))
                 b = buckets[i]
                 cpu_series.append(round(sum(b["cpu"])/len(b["cpu"]), 2) if b["cpu"] else 0.0)
                 jvm_series.append(round(sum(b["jvm"])/len(b["jvm"]), 2) if b["jvm"] else 0.0)
@@ -261,7 +291,7 @@ def get_ignition_stats_service(db: Session, machine_id: int, target_date: str, r
                         
             for i in range(n_days):
                 bucket_date = start_date + timedelta(days=i)
-                timestamps.append(bucket_date.strftime("%Y-%m-%d %H:%M:%S"))
+                timestamps.append(bucket_date.strftime("%Y-%m-%dT%H:%M:%SZ"))
                 b = buckets[i]
                 cpu_series.append(round(sum(b["cpu"])/len(b["cpu"]), 2) if b["cpu"] else 0.0)
                 jvm_series.append(round(sum(b["jvm"])/len(b["jvm"]), 2) if b["jvm"] else 0.0)
@@ -282,7 +312,8 @@ def get_ignition_stats_service(db: Session, machine_id: int, target_date: str, r
             }
         }
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        logger.error("Errore in get_ignition_stats_service: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error")
 
 
 def get_health_score_service(db: Session, machine_id: int, target_date: str, range_type: str):
@@ -344,4 +375,5 @@ def get_health_score_service(db: Session, machine_id: int, target_date: str, ran
             "availability_score": round(availability_score, 1)
         }
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        logger.error("Errore in get_health_score_service: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error")

@@ -61,9 +61,10 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
             .then(data => {
                 const chartData = data.timestamps.map((ts, i) => {
                     const dateObj = new Date(ts)
+                    // Labels always in UTC so TelemetryCard can shift them to local on demand.
                     const label = range === '24h'
-                        ? dateObj.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
-                        : dateObj.toLocaleString('it-IT', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                        ? `${String(dateObj.getUTCHours()).padStart(2, '0')}:${String(dateObj.getUTCMinutes()).padStart(2, '0')}`
+                        : dateObj.toLocaleString('it-IT', { month: 'short', day: 'numeric', timeZone: 'UTC' })
                     return {
                         label,
                         jvm: data.jvm_memory_series[i] || 0,

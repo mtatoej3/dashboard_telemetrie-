@@ -45,9 +45,8 @@ export default function App() {
     const [range, setRange] = useState('24h')
     const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
     
-    const getUtcTime = () => new Date().toLocaleTimeString('it-IT', { timeZone: 'UTC' }) + ' UTC'
-    const [time, setTime] = useState(getUtcTime())
-    
+    const [timezone, setTimezone] = useState('UTC')
+    const [timeValue, setTimeValue] = useState('')
     const [darkMode, setDarkMode] = useState(false)
     const [refreshTrigger, setRefreshTrigger] = useState(0)
 
@@ -75,17 +74,19 @@ export default function App() {
     } = useDashboardData(mid, selectedDate, range, refreshTrigger)
 
     useEffect(() => {
-        const t = setInterval(() => setTime(getUtcTime()), 1000)
-        
-        // Auto-refresh dati ogni 60 secondi
+        const getTime = () => new Date().toLocaleTimeString('it-IT', {
+            timeZone: timezone === 'UTC' ? 'UTC' : undefined
+        })
+        setTimeValue(getTime())
+        const t = setInterval(() => setTimeValue(getTime()), 1000)
+        return () => clearInterval(t)
+    }, [timezone])
+
+    useEffect(() => {
         const refreshTimer = setInterval(() => {
             setRefreshTrigger(prev => prev + 1)
         }, 60000)
-        
-        return () => {
-            clearInterval(t)
-            clearInterval(refreshTimer)
-        }
+        return () => clearInterval(refreshTimer)
     }, [])
 
     useEffect(() => {
@@ -133,7 +134,21 @@ export default function App() {
                         <span className={`w-2 h-2 rounded-full ${isLive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                         LIVE
                     </button>
-                    <span className="ml-1">{time}</span>
+                    <span className="ml-1 tabular-nums">{timeValue}</span>
+                    <button
+                        onClick={() => setTimezone(tz => tz === 'UTC' ? 'local' : 'UTC')}
+                        title={timezone === 'UTC' ? 'Passa a ora locale' : 'Passa a UTC'}
+                        className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide select-none
+                                   bg-gradient-to-b from-white to-slate-100 dark:from-slate-600 dark:to-slate-700
+                                   border border-slate-300 dark:border-slate-500
+                                   text-slate-500 dark:text-slate-300
+                                   shadow-sm
+                                   hover:from-violet-50 hover:to-violet-100 hover:border-violet-400 hover:text-violet-600
+                                   dark:hover:from-violet-900/50 dark:hover:to-violet-800/50 dark:hover:border-violet-500 dark:hover:text-violet-300
+                                   transition-all cursor-pointer"
+                    >
+                        {timezone === 'UTC' ? 'UTC' : 'LOC'}
+                    </button>
                 </div>
             </header>
 
@@ -243,13 +258,13 @@ export default function App() {
                         <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 flex-1 min-h-0 overflow-hidden">
                             {/* Heatmap on the left - occupies 2 columns on xl screens */}
                             <div className="xl:col-span-2 h-full overflow-hidden flex flex-col">
-                                <ParquetHeatmap mid={mid} selectedDate={selectedDate} refreshTrigger={refreshTrigger} />
+                                <ParquetHeatmap mid={mid} selectedDate={selectedDate} refreshTrigger={refreshTrigger} timezone={timezone} />
                             </div>
 
                             {/* Telemetry and Connection cards stacked vertically on the right */}
                             <div className="flex flex-col gap-3 xl:col-span-1 h-full overflow-hidden">
                                 <div className="flex-[0.45] min-h-0 flex flex-col">
-                                    <TelemetryCard data={telemetry} ignitionData={ignitionData} />
+                                    <TelemetryCard data={telemetry} ignitionData={ignitionData} timezone={timezone} />
                                 </div>
                                 <div className="flex-[0.55] min-h-0 flex flex-col">
                                     <ConnectionCard
@@ -257,6 +272,7 @@ export default function App() {
                                         range={range}
                                         selectedDate={selectedDate}
                                         connectionHistory={connectionHistory}
+                                        timezone={timezone}
                                     />
                                 </div>
                             </div>

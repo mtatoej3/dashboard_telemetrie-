@@ -1,3 +1,6 @@
+# permermessi di claude della bash
+.claude/
+
 # Ambiente Virtuale Python
 .venv/
 venv/
@@ -65,3 +68,4 @@ yarn-error.log*
 schema.sql.bak
 *.log
 
+documents/

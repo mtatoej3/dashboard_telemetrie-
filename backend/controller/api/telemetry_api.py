@@ -1,10 +1,9 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from datetime import datetime, timedelta
 from backend.service import telemetry_service
-# Importiamo la connessione al DB, il DTO (Schema) e la Repository
 from backend.database.connection import get_db
+
 from backend.controller.dto.telemetry_dto import (
     ChunkTelemetryDTO,
     TelemetryStatsSeriesDTO,
@@ -13,6 +12,7 @@ from backend.controller.dto.telemetry_dto import (
     HealthScoreDTO
 )
 from backend.repository.telemetry_repo import TelemetryRepository
+from backend.repository.assests_repo import AssetRepository
 from backend.service.telemetry_service import get_machine_connection_timeline_service
 
 router = APIRouter(tags=["Telemetry"])
@@ -31,6 +31,8 @@ def get_heatmap_data(
     Resta in ascolto su /api/v1/telemetry/heatmap.
     Restituisce la timeline a risoluzione 2 minuti delle ultime 24 ore per mappare la heatmap nel FE.
     """
+    if not AssetRepository.machine_exists(db, machine_id=id_machine):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Macchina non trovata")
     return telemetry_service.get_heatmap_service(db=db, machine_id=id_machine, target_date=target_date)
 
 
@@ -49,6 +51,8 @@ def get_pc_stats_summary_graph(
     Resta in ascolto su /api/v1/telemetry/stats-summary.
     Ritorna la media globale del periodo nel formato a serie separate per i grafici.
     """
+    if not AssetRepository.machine_exists(db, machine_id=id_machine):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Macchina non trovata")
     return telemetry_service.get_pc_stats_summary_service(
         db=db, machine_id=id_machine, target_date=target_date, range_type=range_type
     )
@@ -69,6 +73,8 @@ def get_connection_history(
     Resta in ascolto su /api/v1/telemetry/connection-history.
     Ritorna la timeline dello storico connessioni con segmenti online/offline e le disconnessioni rilevate.
     """
+    if not AssetRepository.machine_exists(db, machine_id=id_machine):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Macchina non trovata")
     return telemetry_service.get_connection_history_service(
         db=db, machine_id=id_machine, target_date=target_date, range_type=range_type
     )
@@ -89,6 +95,8 @@ def get_ignition_stats_dashboard(
     Resta in ascolto su /api/v1/telemetry/ignition-stats.
     Ritorna le serie temporali per i grafici e i dati aggregati per le card sottostanti.
     """
+    if not AssetRepository.machine_exists(db, machine_id=id_machine):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Macchina non trovata")
     return telemetry_service.get_ignition_stats_service(
         db=db, machine_id=id_machine, target_date=target_date, range_type=range_type
     )
@@ -109,6 +117,8 @@ def get_health_score(
     Listens on /api/v1/telemetry/health-score.
     Returns the calculated health score of the machine.
     """
+    if not AssetRepository.machine_exists(db, machine_id=id_machine):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Macchina non trovata")
     return telemetry_service.get_health_score_service(
         db=db, machine_id=id_machine, target_date=target_date, range_type=range_type
     )

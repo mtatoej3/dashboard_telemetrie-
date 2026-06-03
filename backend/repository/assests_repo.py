@@ -1,6 +1,6 @@
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, exists
 
 from backend.model.assets import Customer, Plant, Machine
 
@@ -78,6 +78,12 @@ class AssetRepository:
         query = select(*entities).where(Machine.plant_id == plant_id)
         result = db.execute(query).all()
         return [dict(zip(query.exported_columns.keys(), row)) for row in result]
+
+    @staticmethod
+    def machine_exists(db: Session, machine_id: int) -> bool:
+        """Verifica se una macchina con l'ID dato esiste nel database."""
+        query = select(exists().where(Machine.id == machine_id))
+        return db.execute(query).scalar()
 
     @staticmethod
     def get_machine_by_id_selective(db: Session, machine_id: int, columns: List[str]) -> Optional[Dict[str, Any]]:

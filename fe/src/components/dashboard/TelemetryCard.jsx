@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { agg } from './agg'
 
-export function TelemetryCard({ data, ignitionData }) {
+export function TelemetryCard({ data, ignitionData, timezone = 'UTC' }) {
     const [tab, setTab] = useState('pc')
     const cpuA = agg(data.map(p => p.cpu))
     const ramA = agg(data.map(p => p.ram))
@@ -22,6 +22,25 @@ export function TelemetryCard({ data, ignitionData }) {
 
     const jvmChartData = ignitionData?.chartData || []
 
+    // Shift a "HH:MM" UTC label to local time. Non-time labels (e.g. "-6g", "Oggi") pass through unchanged.
+    const shiftLabel = (lbl) => {
+        if (!/^\d{2}:\d{2}$/.test(lbl)) return lbl
+        const [h, m] = lbl.split(':').map(Number)
+        const offsetMin = -new Date().getTimezoneOffset()
+        const totalMin = (h * 60 + m + offsetMin + 1440) % 1440
+        const lh = Math.floor(totalMin / 60)
+        const lm = totalMin % 60
+        return `${String(lh).padStart(2, '0')}:${String(lm).padStart(2, '0')}`
+    }
+
+    const applyTz = (arr) =>
+        timezone === 'UTC' ? arr : arr.map(pt => ({ ...pt, label: shiftLabel(pt.label) }))
+
+    const pcData = applyTz(data)
+    const jvmData = applyTz(jvmChartData)
+
+    const tzLabel = timezone === 'UTC' ? 'UTC' : 'ora locale'
+
     const StatPill = ({ color, label, a }) => (
         <div className="bg-slate-50 dark:bg-slate-800 rounded-lg p-2 text-xs">
             <div className="flex items-center gap-1.5 mb-1 text-slate-500">
@@ -38,24 +57,27 @@ export function TelemetryCard({ data, ignitionData }) {
 
     return (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex flex-col gap-2">
-            <div className="flex gap-2">
-                {[['pc', 'Statistiche PC'], ['jvm', 'Ignition JVM']].map(([key, label]) => (
-                    <button
-                        key={key}
-                        onClick={() => setTab(key)}
-                        className={`text-xs px-3 py-1.5 rounded-lg border transition-all ${tab === key
-                            ? 'bg-violet-600 border-violet-600 text-white'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
-                    >
-                        {label}
-                    </button>
-                ))}
+            <div className="flex items-center justify-between">
+                <div className="flex gap-2">
+                    {[['pc', 'Statistiche PC'], ['jvm', 'Ignition JVM']].map(([key, label]) => (
+                        <button
+                            key={key}
+                            onClick={() => setTab(key)}
+                            className={`text-xs px-3 py-1.5 rounded-lg border transition-all ${tab === key
+                                ? 'bg-violet-600 border-violet-600 text-white'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+                <span className="text-[10px] text-slate-400 font-mono">{tzLabel}</span>
             </div>
 
             {tab === 'pc' && (
                 <>
                     <ResponsiveContainer width="100%" height={115}>
-                        <LineChart data={data} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                        <LineChart data={pcData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" strokeOpacity={0.5} />
                             <XAxis dataKey="label" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
                             <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} tickFormatter={v => v + '%'} />
@@ -76,7 +98,7 @@ export function TelemetryCard({ data, ignitionData }) {
             {tab === 'jvm' && (
                 <>
                     <ResponsiveContainer width="100%" height={115}>
-                        <LineChart data={jvmChartData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                        <LineChart data={jvmData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" strokeOpacity={0.5} />
                             <XAxis dataKey="label" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
                             <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} tickFormatter={v => v + '%'} />
