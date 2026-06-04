@@ -187,6 +187,19 @@ def get_pc_stats_summary_service(db: Session, machine_id: int, target_date: str,
             db=db, machine_id=machine_id, start_date=start_date, end_date=end_date
         )
         
+        raw_cpu = [r.cpu_percent for r in records if r.cpu_percent is not None]
+        raw_mem = [r.memory_percent for r in records if r.memory_percent is not None]
+        raw_disk = [r.disk_percent for r in records if r.disk_percent is not None]
+
+        def raw_stats(vals):
+            if not vals:
+                return {"min": 0, "max": 0, "avg": 0}
+            return {
+                "min": round(min(vals), 2),
+                "max": round(max(vals), 2),
+                "avg": round(sum(vals) / len(vals), 2),
+            }
+
         labels = []
         cpu_series = []
         memory_series = []
@@ -232,7 +245,10 @@ def get_pc_stats_summary_service(db: Session, machine_id: int, target_date: str,
             "labels": labels,
             "cpu_series": cpu_series,
             "memory_series": memory_series,
-            "disk_series": disk_series
+            "disk_series": disk_series,
+            "cpu_stats": raw_stats(raw_cpu),
+            "memory_stats": raw_stats(raw_mem),
+            "disk_stats": raw_stats(raw_disk),
         }
     except Exception as e:
         logger.error("Errore in get_pc_stats_summary_service: %s", e, exc_info=True)

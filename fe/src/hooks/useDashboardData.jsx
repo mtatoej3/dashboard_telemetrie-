@@ -12,6 +12,7 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
     const [apiError, setApiError] = useState(null)
 
     const [telemetry, setTelemetry] = useState([])
+    const [telemetryStats, setTelemetryStats] = useState(null)
     const [ignitionData, setIgnitionData] = useState(null)
     const [healthScore, setHealthScore] = useState(0)
     const [availabilityScore, setAvailabilityScore] = useState(0)
@@ -36,6 +37,7 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
     useEffect(() => {
         if (!mid) {
             setTelemetry([])
+            setTelemetryStats(null)
             setIgnitionData(null)
             setHealthScore(0)
             setAvailabilityScore(0)
@@ -54,6 +56,11 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
                     disk: data.disk_series[i] || 0,
                 }))
                 setTelemetry(seriesData)
+                setTelemetryStats({
+                    cpu: data.cpu_stats,
+                    ram: data.memory_stats,
+                    disk: data.disk_stats,
+                })
             })
             .catch(err => console.error('Errore fetch stats summary:', err))
 
@@ -111,6 +118,7 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
         loadingAllMachines,
         apiError,
         telemetry,
+        telemetryStats,
         ignitionData,
         healthScore,
         availabilityScore,

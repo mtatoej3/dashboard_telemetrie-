@@ -11,12 +11,20 @@ class ChunkTelemetryDTO(BaseModel):
     class Config:
         from_attributes = True
 
+class RawStatsDTO(BaseModel):
+    min: float
+    max: float
+    avg: float
+
 class TelemetryStatsSeriesDTO(BaseModel):
     """DTO strutturato a serie separate per i grafici del Frontend"""
     labels: List[str]
     cpu_series: List[Optional[float]]
     memory_series: List[Optional[float]]
     disk_series: List[Optional[float]]
+    cpu_stats: RawStatsDTO
+    memory_stats: RawStatsDTO
+    disk_stats: RawStatsDTO
 
     class Config:
         from_attributes = True

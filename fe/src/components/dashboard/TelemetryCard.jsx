@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { agg } from './agg'
 
-export function TelemetryCard({ data, ignitionData, timezone = 'UTC' }) {
+export function TelemetryCard({ data, telemetryStats, ignitionData, timezone = 'UTC' }) {
     const [tab, setTab] = useState('pc')
-    const cpuA = agg(data.map(p => p.cpu))
-    const ramA = agg(data.map(p => p.ram))
-    const diskA = agg(data.map(p => p.disk))
+    const fallback = { min: 0, max: 0, avg: 0 }
+    const cpuA = telemetryStats?.cpu ?? fallback
+    const ramA = telemetryStats?.ram ?? fallback
+    const diskA = telemetryStats?.disk ?? fallback
 
     const jvmA = ignitionData?.jvmCards ? {
         min: ignitionData.jvmCards.min_val,

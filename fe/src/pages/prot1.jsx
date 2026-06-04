@@ -65,6 +65,7 @@ export default function App() {
         loadingAllMachines,
         apiError,
         telemetry,
+        telemetryStats,
         ignitionData,
         healthScore,
         availabilityScore,
@@ -264,7 +265,7 @@ export default function App() {
                             {/* Telemetry and Connection cards stacked vertically on the right */}
                             <div className="flex flex-col gap-3 xl:col-span-1 h-full overflow-hidden">
                                 <div className="flex-[0.45] min-h-0 flex flex-col">
-                                    <TelemetryCard data={telemetry} ignitionData={ignitionData} timezone={timezone} />
+                                    <TelemetryCard data={telemetry} telemetryStats={telemetryStats} ignitionData={ignitionData} timezone={timezone} />
                                 </div>
                                 <div className="flex-[0.55] min-h-0 flex flex-col">
                                     <ConnectionCard
