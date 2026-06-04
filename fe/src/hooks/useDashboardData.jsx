@@ -2,11 +2,8 @@ import { useState, useEffect } from 'react'
 import { assetService } from '../services/custumers_machine'
 import { telemetryService } from '../services/stats_pc_service'
 import { ignitionService } from '../services/stats_jvm'
-import { healthCardService } from '../services/health_card'
-import { historyConnService } from '../services/history_conn'
-import { versionConfigService } from '../services/version_config'
 
-export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
+export function useDashboardData(mid, selectedDate, refreshTrigger, zoomWindow) {
     const [allMachines, setAllMachines] = useState([])
     const [loadingAllMachines, setLoadingAllMachines] = useState(true)
     const [apiError, setApiError] = useState(null)
@@ -14,11 +11,7 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
     const [telemetry, setTelemetry] = useState([])
     const [telemetryStats, setTelemetryStats] = useState(null)
     const [ignitionData, setIgnitionData] = useState(null)
-    const [healthScore, setHealthScore] = useState(0)
-    const [availabilityScore, setAvailabilityScore] = useState(0)
-    const [configVersion, setConfigVersion] = useState(null)
-    const [configFileLabel, setConfigFileLabel] = useState('')
-    const [connectionHistory, setConnectionHistory] = useState({ segs: [], disconn: [] })
+    const [bucketMinutes, setBucketMinutes] = useState(null)
 
     useEffect(() => {
         setLoadingAllMachines(true)
@@ -34,23 +27,25 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
             .finally(() => setLoadingAllMachines(false))
     }, [])
 
+    // Serializzo la finestra per usarla come dipendenza stabile dell'effetto.
+    const winKey = zoomWindow ? `${zoomWindow.start}|${zoomWindow.end}` : ''
+
     useEffect(() => {
         if (!mid) {
             setTelemetry([])
             setTelemetryStats(null)
             setIgnitionData(null)
-            setHealthScore(0)
-            setAvailabilityScore(0)
-            setConfigVersion(null)
-            setConfigFileLabel('')
-            setConnectionHistory({ segs: [], disconn: [] })
+            setBucketMinutes(null)
             return
         }
 
-        telemetryService.getStatsSummary(mid, selectedDate, range)
+        const opts = zoomWindow ? { start: zoomWindow.start, end: zoomWindow.end } : undefined
+
+        telemetryService.getStatsSummary(mid, selectedDate, opts)
             .then(data => {
                 const seriesData = data.labels.map((label, i) => ({
                     label,
+                    t: data.timestamps?.[i],
                     cpu: data.cpu_series[i] || 0,
                     ram: data.memory_series[i] || 0,
                     disk: data.disk_series[i] || 0,
@@ -61,19 +56,19 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
                     ram: data.memory_stats,
                     disk: data.disk_stats,
                 })
+                if (data.bucket_minutes != null) setBucketMinutes(data.bucket_minutes)
             })
             .catch(err => console.error('Errore fetch stats summary:', err))
 
-        ignitionService.getIgnitionStats(mid, selectedDate, range)
+        ignitionService.getIgnitionStats(mid, selectedDate, opts)
             .then(data => {
                 const chartData = data.timestamps.map((ts, i) => {
                     const dateObj = new Date(ts)
-                    // Labels always in UTC so TelemetryCard can shift them to local on demand.
-                    const label = range === '24h'
-                        ? `${String(dateObj.getUTCHours()).padStart(2, '0')}:${String(dateObj.getUTCMinutes()).padStart(2, '0')}`
-                        : dateObj.toLocaleString('it-IT', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+                    // Label sempre in UTC, formato 24h (HH:MM).
+                    const label = `${String(dateObj.getUTCHours()).padStart(2, '0')}:${String(dateObj.getUTCMinutes()).padStart(2, '0')}`
                     return {
                         label,
+                        t: ts,
                         jvm: data.jvm_memory_series[i] || 0,
                         jvmCpu: data.cpu_series[i] || 0,
                     }
@@ -86,32 +81,7 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
                 })
             })
             .catch(err => console.error('Errore fetch ignition stats:', err))
-
-        healthCardService.getHealthScore(mid, selectedDate, range)
-            .then(data => {
-                setHealthScore(data.health_score)
-                setAvailabilityScore(data.availability_score)
-            })
-            .catch(err => console.error('Errore fetch health score:', err))
-
-        versionConfigService.getConfigVersion(mid, selectedDate)
-            .then(data => {
-                setConfigVersion(data.file_version)
-                setConfigFileLabel(data.file_date || data.original_filename || '')
-            })
-            .catch(err => {
-                console.error('Errore fetch version config:', err)
-                setConfigVersion(null)
-                setConfigFileLabel('')
-            })
-
-        historyConnService.getConnectionHistory(mid, selectedDate, range)
-            .then(data => setConnectionHistory(data))
-            .catch(err => {
-                console.error('Errore fetch connection history:', err)
-                setConnectionHistory({ segs: [], disconn: [] })
-            })
-    }, [mid, selectedDate, range, refreshTrigger])
+    }, [mid, selectedDate, refreshTrigger, winKey])
 
     return {
         allMachines,
@@ -120,10 +90,6 @@ export function useDashboardData(mid, selectedDate, range, refreshTrigger) {
         telemetry,
         telemetryStats,
         ignitionData,
-        healthScore,
-        availabilityScore,
-        configVersion,
-        configFileLabel,
-        connectionHistory,
+        bucketMinutes,
     }
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { heatmapService } from '../../services/heatmap_service'
 
-export function ParquetHeatmap({ mid, selectedDate, refreshTrigger, timezone = 'UTC' }) {
+export function ParquetHeatmap({ mid, selectedDate, refreshTrigger }) {
     const [rows, setRows] = useState([])
     const [loading, setLoading] = useState(false)
     const cellColor = { green: '#00E676', yellow: '#FFD600', red: '#FF1744', empty: '#e2e8f0' }
@@ -40,8 +40,8 @@ export function ParquetHeatmap({ mid, selectedDate, refreshTrigger, timezone = '
 
                     const tstr = chunk.time_bucket.endsWith('Z') ? chunk.time_bucket : chunk.time_bucket + 'Z'
                     const d = new Date(tstr)
-                    const h = timezone === 'UTC' ? d.getUTCHours() : d.getHours()
-                    const m = timezone === 'UTC' ? d.getUTCMinutes() : d.getMinutes()
+                    const h = d.getUTCHours()
+                    const m = d.getUTCMinutes()
                     const c = Math.floor(m / 2)
 
                     if (h >= 0 && h < 24 && c >= 0 && c < 30) {
@@ -71,7 +71,7 @@ export function ParquetHeatmap({ mid, selectedDate, refreshTrigger, timezone = '
                 setRows(errorGrid)
             })
             .finally(() => setLoading(false))
-    }, [mid, selectedDate, refreshTrigger, timezone])
+    }, [mid, selectedDate, refreshTrigger])
 
     const handleMouseMove = (e) => {
         setMousePos({ x: e.clientX, y: e.clientY })
@@ -105,7 +105,7 @@ export function ParquetHeatmap({ mid, selectedDate, refreshTrigger, timezone = '
             <div className="flex-1 flex flex-col min-h-0">
                 <div className="text-sm font-medium mb-0.5 shrink-0">Heatmap invio parquet</div>
                 <div className="text-xs text-slate-400 mb-3 shrink-0">
-                    Risoluzione ogni 2 min — 24 ore · <span className="font-mono">{timezone === 'UTC' ? 'UTC' : 'ora locale'}</span>
+                    Risoluzione ogni 2 min — 24 ore · <span className="font-mono">UTC</span>
                 </div>
                 <div className="overflow-x-auto overflow-y-auto hide-scrollbar flex-1 min-h-0">
                     <div className="flex flex-col gap-1 p-1" style={{ minWidth: 500 }}>
@@ -120,7 +120,7 @@ export function ParquetHeatmap({ mid, selectedDate, refreshTrigger, timezone = '
                                             key={ci}
                                             onMouseEnter={() => handleMouseEnter(row, ci, cell)}
                                             onMouseLeave={handleMouseLeave}
-                                            style={{ background: cellColor[cell.type], height: 14, flex: 1, borderRadius: 1, minWidth: 2 }}
+                                            style={{ background: cellColor[cell.type], height: 18.9, flex: 1, borderRadius: 1, minWidth: 2 }}
                                             className="cursor-pointer hover:scale-125 hover:brightness-110 transition-all duration-100 hover:z-10"
                                         />
                                     ))}

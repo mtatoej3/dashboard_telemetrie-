@@ -12,6 +12,12 @@ export interface TelemetryIgnitionResponseDTO {
     jvm_memory_series: (number | null)[];
     cpu_cards: IgnitionCardStats;
     jvm_memory_cards: IgnitionCardStats;
+    bucket_minutes?: number;
+}
+
+export interface ZoomWindow {
+    start: string;
+    end: string;
 }
 
 // Aggiungi questo metodo all'oggetto dei servizi:
@@ -19,13 +25,16 @@ export const ignitionService = {
     getIgnitionStats: async (
         idMachine: number,
         targetDate: string,
-        rangeType: '24h' | '7d' | '14d'
+        opts?: ZoomWindow
     ): Promise<TelemetryIgnitionResponseDTO> => {
         try {
             const url = new URL('http://localhost:8000/api/v1/telemetry/ignition-stats');
             url.searchParams.append('id_machine', idMachine.toString());
             url.searchParams.append('target_date', targetDate);
-            url.searchParams.append('range_type', rangeType);
+            if (opts?.start && opts?.end) {
+                url.searchParams.append('start', opts.start);
+                url.searchParams.append('end', opts.end);
+            }
 
             const response = await fetch(url.toString(), { method: 'GET' });
 

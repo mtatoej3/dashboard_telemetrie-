@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta
-from typing import List, Dict, Any, Sequence, Optional
+from typing import List, Dict, Any, Sequence
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, select, and_, case, func
+from sqlalchemy import select, and_, case, func
 
-from backend.model.telemetry import TelemetryPcStats, TelemetryIgnitionStats, TelemetryDataSender, EdgeClientStatus
+from backend.model.telemetry import TelemetryPcStats, TelemetryIgnitionStats, TelemetryDataSender
 
 class TelemetryRepository:
     
@@ -120,73 +120,6 @@ class TelemetryRepository:
         return [dict(zip(query.exported_columns.keys(), row)) for row in result]
 
     @staticmethod
-    def get_telemetry_for_health_score(
-        db: Session,
-        machine_id: int,
-        start_date: datetime,
-        end_date: datetime
-    ) -> List[Any]:
-        """
-        Recupera i chunk per il calcolo dell'health score in un range dinamico.
-        """
-        query = (
-            select(
-                TelemetryDataSender.rows_count,
-                TelemetryDataSender.processing_timestamp_utc,
-                TelemetryDataSender.parquet_filename
-            )
-            .where(
-                and_(
-                    TelemetryDataSender.id_machine == machine_id,
-                    TelemetryDataSender.processing_timestamp_utc >= start_date,
-                    TelemetryDataSender.processing_timestamp_utc < end_date,
-                    TelemetryDataSender.event_subtype.in_(["data_sender_parquet_chunk", "data_sender_parquet_uploaded"])
-                )
-            )
-        )
-        return db.execute(query).all()
-
-
-    @staticmethod
-    def get_pc_stats_average_summary(
-        db: Session, 
-        machine_id: int, 
-        start_date: datetime, 
-        end_date: datetime
-    ) -> Dict[str, Any]:
-        """
-        Calcola la media totale di CPU, RAM e Disco per la macchina 
-        all'interno dell'intervallo temporale selezionato.
-        Ritorna un singolo dizionario con i tre valori medi.
-        """
-        query = (
-            select(
-                func.avg(TelemetryPcStats.cpu_percent).label("avg_cpu"),
-                func.avg(TelemetryPcStats.memory_percent).label("avg_memory"),
-                func.avg(TelemetryPcStats.disk_percent).label("avg_disk")
-            )
-            .where(
-                and_(
-                    TelemetryPcStats.id_machine == machine_id,
-                    TelemetryPcStats.timestamp_utc >= start_date,
-                    TelemetryPcStats.timestamp_utc <= end_date
-                )
-            )
-        )
-        
-        result = db.execute(query).first()
-        
-        # Se non ci sono dati nel periodo, restituiamo 0 o None
-        if not result or result.avg_cpu is None:
-            return {"avg_cpu": 0.0, "avg_memory": 0.0, "avg_disk": 0.0}
-            
-        return {
-            "avg_cpu": round(float(result.avg_cpu), 2),
-            "avg_memory": round(float(result.avg_memory), 2),
-            "avg_disk": round(float(result.avg_disk), 2)
-        }
-
-    @staticmethod
     def get_pc_stats_time_series(
         db: Session, 
         machine_id: int, 
@@ -264,107 +197,3 @@ class TelemetryRepository:
 
 
 
-    @staticmethod
-    def get_connection_logs(
-        db: Session,
-        machine_id: int,
-        start_date: datetime,
-        end_date: datetime
-    ) -> List[Dict[str, Any]]:
-        """
-        Recupera i log dei cambi di stato della connessione (edge_client_status)
-        per una determinata macchina in un intervallo temporale specifico,
-        ordinati cronologicamente.
-        """
-        query = (
-            select(
-                EdgeClientStatus.timestamp_utc,
-                EdgeClientStatus.value
-            )
-            .where(
-                and_(
-                    EdgeClientStatus.id_machine == machine_id,
-                    EdgeClientStatus.timestamp_utc >= start_date,
-                    EdgeClientStatus.timestamp_utc <= end_date
-                )
-            )
-            .order_by(EdgeClientStatus.timestamp_utc.asc())
-        )
-        
-        result = db.execute(query).all()
-        
-        return [
-            {
-                "timestamp_utc": row.timestamp_utc,
-                "online": row.value  # true = online, false = offline
-            }
-            for row in result
-        ]
-
-    @staticmethod
-    def get_latest_connection_status_before(
-        db: Session,
-        machine_id: int,
-        timestamp: datetime
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Recupera l'ultimo stato di connessione disponibile prima di un certo istante.
-        Serve a ricostruire lo stato iniziale del range di timeline.
-        """
-        query = (
-            select(
-                EdgeClientStatus.timestamp_utc,
-                EdgeClientStatus.value
-            )
-            .where(
-                and_(
-                    EdgeClientStatus.id_machine == machine_id,
-                    EdgeClientStatus.timestamp_utc < timestamp
-                )
-            )
-            .order_by(desc(EdgeClientStatus.timestamp_utc))
-            .limit(1)
-        )
-        result = db.execute(query).first()
-        if not result:
-            return None
-        return {
-            "timestamp_utc": result.timestamp_utc,
-            "online": result.value
-        }
-
-    @staticmethod
-    def get_metrics_immediately_before(
-        db: Session,
-        machine_id: int,
-        event_timestamp: datetime
-    ) -> Dict[str, Any]:
-        """
-        Recupera l'ultimo dato utile di telemetria hardware (CPU e RAM) registrato
-        subito prima di un determinato istante temporale (es. un crash o disconnessione).
-        """
-        # estraiamo solo cpu e ram
-        query = (
-            select(
-                TelemetryPcStats.cpu_percent,
-                TelemetryPcStats.memory_percent
-            )
-            .where(
-                and_(
-                    TelemetryPcStats.id_machine == machine_id,
-                    TelemetryPcStats.timestamp_utc < event_timestamp
-                )
-            )
-            .order_by(desc(TelemetryPcStats.timestamp_utc))
-            .limit(1)
-        )
-        
-        res = db.execute(query).first()
-        
-        if not res:
-            return {"cpu": None, "ram": None}
-            
-        return {
-            "cpu": round(float(res.cpu_percent), 1) if res.cpu_percent is not None else None,
-            "ram": round(float(res.memory_percent), 1) if res.memory_percent is not None else None
-        }

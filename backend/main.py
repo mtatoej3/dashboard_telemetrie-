@@ -8,7 +8,6 @@ from backend.model import assets, telemetry, alerts, files  # noqa: F401
 # Importa i router API
 from backend.controller.api.assests_api import router as assets_router
 from backend.controller.api.telemetry_api import router as telemetry_router
-from backend.controller.api.files_api import router as files_router
 
 # ─── Creazione dell'applicazione FastAPI ───
 app = FastAPI(
@@ -33,7 +32,6 @@ app.add_middleware(
 # ─── Registrazione Router con prefisso /api/v1 ───
 app.include_router(assets_router, prefix="/api/v1")
 app.include_router(telemetry_router, prefix="/api/v1")
-app.include_router(files_router, prefix="/api/v1")
 
 # ─── Health check ───
 @app.get("/health", tags=["System"])
